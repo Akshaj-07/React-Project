@@ -30,18 +30,13 @@ export function matchJobs(resume, jobs) {
         !resumeSkills.has(normalize(skill))
       );
 
-      const requiredScore = required.length
-        ? matchedRequired.length / required.length
-        : 1;
-
-      const preferredScore = preferred.length
-        ? matchedPreferred.length / preferred.length
-        : 0;
-
-      // Required skills matter more than preferred skills.
-      const score = Math.round(
-        (requiredScore * 80) + (preferredScore * 20)
-      );
+      // Use an 80:20 split when both groups are listed.
+      const requiredWeight = required.length ? 80 : 0;
+      const preferredWeight = preferred.length ? 20 : 0;
+      const possible = requiredWeight + preferredWeight;
+      const earned = (matchedRequired.length / (required.length || 1)) * requiredWeight
+        + (matchedPreferred.length / (preferred.length || 1)) * preferredWeight;
+      const score = possible ? Math.round(100 * earned / possible) : 0;
 
       const allMatched = [
         ...matchedRequired,

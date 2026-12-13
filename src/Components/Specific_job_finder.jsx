@@ -1,91 +1,58 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import ResumeUpload from "./ResumeUpload.jsx";
 import Result from "./Result.jsx";
+import ToolPage from "./ToolPage.jsx";
+import { useResume } from "../Context/ResumeContext.js";
 import { matchResumeToJob } from "../Services/jobServices.js";
 
-function SpecificJobFinder({ onBack }) {
-  const [resumeText, setResumeText] = useState("");
-  const [fileName, setFileName] = useState("");
+export default function SpecificJobFinder() {
+  const { resume } = useResume();
   const [jobText, setJobText] = useState("");
-  const [result, setResult] = useState(null);
   const [error, setError] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [comparison, setComparison] = useState(null);
+  const descriptionField = useRef(null);
+  const result = comparison && comparison.resume === resume ? comparison.result : null;
 
-  function handleResumeLoaded(text, name) {
-    setResumeText(text);
-    setFileName(name);
-    setResult(null);
+  function handleChange(event) {
+    setJobText(event.target.value);
     setError("");
+    setComparison(null);
   }
 
-  async function handleCompare() {
-    if (!resumeText) {
-      setError("Upload a resume before comparing.");
-      return;
-    }
+  function handleCompare(event) {
+    event.preventDefault();
+    if (!resume) return;
     if (!jobText.trim()) {
-      setError("Paste the job description before comparing.");
+      setError("Enter the job description before comparing.");
+      descriptionField.current.focus();
       return;
     }
-
-    setLoading(true);
-    setError("");
-    try {
-      const data = await matchResumeToJob(resumeText, jobText);
-      setResult(data);
-    } catch (requestError) {
-      setError(requestError.message);
-    } finally {
-      setLoading(false);
-    }
+    setComparison({ resume, result: matchResumeToJob(resume.text, jobText) });
   }
 
   return (
-    <main className="tool-page page-width">
-      <button className="back-link" onClick={onBack}>← Back to Analyze</button>
-      <div className="tool-title-block">
-        <div className="eyebrow">TOOL 02 / JOB MATCH</div>
-        <h1>Specific Job <em>Finder.</em></h1>
-        <p>Paste one job description and see exactly how your resume stacks up against it.</p>
-      </div>
-
-      <section className="tool-panel scan-upload-panel">
-        <div className="panel-intro">
-          <span className="panel-step">01</span>
-          <div><h2>Upload your resume</h2><p>Use a text file so the checks can read the contents directly.</p></div>
-        </div>
-        <ResumeUpload onResumeLoaded={handleResumeLoaded} fileName={fileName} onError={setError} />
+    <ToolPage title={<>Specific Job <em>Finder.</em></>}
+      description="Compare the skills in your resume with the requirements of one job.">
+      <section className="tool-panel">
+        <h2>Your resume</h2>
+        <ResumeUpload />
       </section>
-
-      <section className="tool-panel scan-upload-panel">
-        <div className="panel-intro">
-          <span className="panel-step">02</span>
-          <div><h2>Paste the job description</h2><p>Copy the role's requirements straight from the posting.</p></div>
-        </div>
-        <textarea
-          className="job-text-input"
-          rows={8}
-          placeholder="Paste the job description here..."
-          value={jobText}
-          onChange={(e) => setJobText(e.target.value)}
-        />
-        {error && <div className="error-message" role="alert">{error}</div>}
-        <button className="primary-button" onClick={handleCompare} disabled={!resumeText || !jobText.trim() || loading}>
-          {loading ? "Comparing…" : "Compare to This Job"}<span>→</span>
+      <form className="tool-panel" onSubmit={handleCompare} noValidate>
+        <h2><label htmlFor="job-text">Job description</label></h2>
+        <textarea id="job-text" className="job-text-input" rows={6} ref={descriptionField}
+          placeholder="Paste the responsibilities and skills from the posting."
+          value={jobText} onChange={handleChange} required
+          aria-invalid={Boolean(error)} aria-describedby={error ? "job-error" : undefined} />
+        {error && <p id="job-error" className="error-message" role="alert">{error}</p>}
+        <button className="primary-button" type="submit" disabled={!resume}>
+          Compare to This Job <span aria-hidden="true">→</span>
         </button>
-      </section>
-
-      {result && (
-        <Result
-          atsScore={result.score}
-          matchedSkills={result.matched}
-          missingSkills={result.missing}
-          review={result.review}
-          title="Job Compatibility Analysis"
-        />
+      </form>
+      {result && (result.totalSkills === 0
+        ? <p className="status-message" role="status">{result.review}</p>
+        : <Result title="Job Compatibility Analysis" atsScore={result.score}
+            matchedSkills={result.matched} missingSkills={result.missing} review={result.review} />
       )}
-    </main>
+    </ToolPage>
   );
 }
-
-export default SpecificJobFinder;

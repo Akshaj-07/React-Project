@@ -35,13 +35,15 @@ const commonSkills = [
   "Selenium"
 ];
 
-// Extract skills mentioned in resume text
-export function extractSkills(text) {
-  const normalizedText = (text || "").toLowerCase();
+// Match whole skill names so JavaScript never counts as Java, or PostgreSQL as SQL.
+function normalizeWords(value) {
+  return value.toLowerCase().replace(/[^a-z0-9+#]+/g, " ").trim();
+}
 
-  return commonSkills.filter(skill =>
-    normalizedText.includes(skill.toLowerCase())
-  );
+export function extractSkills(text, ...extraSkills) {
+  const words = ` ${normalizeWords(text || "")} `;
+  const vocabulary = new Set([...commonSkills, ...extraSkills]);
+  return [...vocabulary].filter(skill => words.includes(` ${normalizeWords(skill)} `));
 }
 
 // Read text from an uploaded File object
@@ -75,7 +77,7 @@ function extractPhone(text) {
 }
 
 // Convert resume text into structured data
-export function parseResume(text) {
+export function parseResume(text, ...extraSkills) {
   if (typeof text !== "string" || !text.trim()) {
     throw new Error("Resume text is required");
   }
@@ -83,6 +85,6 @@ export function parseResume(text) {
   return {
     email: extractEmail(text),
     phone: extractPhone(text),
-    skills: extractSkills(text)
+    skills: extractSkills(text, ...extraSkills)
   };
 }

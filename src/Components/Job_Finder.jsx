@@ -1,85 +1,70 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import ResumeUpload from "./ResumeUpload.jsx";
-import { findMatchingJobs } from "../Services/jobServices.js";
+import ToolPage from "./ToolPage.jsx";
+import OfflineNotice from "./OfflineNotice.jsx";
+import { useResume } from "../Context/ResumeContext.js";
+import useJobData from "../Hooks/useJobData.js";
+import { rankJobs } from "../Services/jobServices.js";
 
-function JobFinder({ onBack }) {
-  const [resumeText, setResumeText] = useState("");
-  const [fileName, setFileName] = useState("");
-  const [rankedJobs, setRankedJobs] = useState(null);
-  const [error, setError] = useState("");
-  const [loading, setLoading] = useState(false);
-
-  function handleResumeLoaded(text, name) {
-    setResumeText(text);
-    setFileName(name);
-    setRankedJobs(null);
-    setError("");
-  }
-
-  async function handleFind() {
-    if (!resumeText) {
-      setError("Upload a resume before searching.");
-      return;
-    }
-    setLoading(true);
-    setError("");
-    try {
-      const results = await findMatchingJobs(resumeText);
-      setRankedJobs(results);
-    } catch (requestError) {
-      setError(requestError.message);
-    } finally {
-      setLoading(false);
-    }
-  }
-
+function JobCard({ job }) {
+  const { id, title, company, location, score, matched, missing } = job;
   return (
-    <main className="tool-page page-width">
-      <button className="back-link" onClick={onBack}>← Back to Analyze</button>
-      <div className="tool-title-block">
-        <div className="eyebrow">TOOL 03 / JOB FINDER</div>
-        <h1>Find My Best-Matching <em>Jobs.</em></h1>
-        <p>Upload your resume once — we'll rank it against every job saved on the server.</p>
-      </div>
-
-      <section className="tool-panel scan-upload-panel">
-        <div className="panel-intro">
-          <span className="panel-step">01</span>
-          <div><h2>Upload your resume</h2><p>Use a text file so the checks can read the contents directly.</p></div>
+    <article className="tool-panel job-result-card">
+      <div className="job-result-top">
+        <div>
+          <h3><Link to={encodeURIComponent(id)}>{title}</Link></h3>
+          <p className="job-company">{company} · {location || "Location unspecified"}</p>
         </div>
-        <ResumeUpload onResumeLoaded={handleResumeLoaded} fileName={fileName} onError={setError} />
-        {error && <div className="error-message" role="alert">{error}</div>}
-        <button className="primary-button" onClick={handleFind} disabled={!resumeText || loading}>
-          {loading ? "Searching…" : "Find Matching Jobs"}<span>→</span>
-        </button>
-      </section>
-
-      {rankedJobs && (
-        <section className="scan-results">
-          <div className="section-heading result-list-heading">
-            <div><div className="eyebrow">RANKED RESULTS</div><h2>{rankedJobs.length} jobs compared</h2></div>
-          </div>
-
-          {rankedJobs.map((job) => (
-            <div className="tool-panel job-result-card" key={job.id}>
-              <div className="job-result-top">
-                <div>
-                  <h3>{job.title}</h3>
-                  <p className="job-company">{job.company}</p>
-                </div>
-                <div className="scan-score-number small">{job.score}<span>%</span></div>
-              </div>
-
-              <div className="skill-chips">
-                {(job.matched || []).map((skill) => <span className="skill-chip positive" key={skill}>{skill}</span>)}
-                {(job.missing || []).map((skill) => <span className="skill-chip negative" key={skill}>{skill}</span>)}
-              </div>
-            </div>
-          ))}
-        </section>
-      )}
-    </main>
+        {score !== undefined && <strong className="match-score">{score}% match</strong>}
+      </div>
+      {matched?.length > 0 && <p><strong>Matched</strong> · {matched.join(", ")}</p>}
+      {missing?.length > 0 && <p><strong>Missing required skills</strong> · {missing.join(", ")}</p>}
+    </article>
   );
 }
 
-export default JobFinder;
+export default function JobFinder() {
+  const { resume } = useResume();
+  const { data: jobs, loading, offline, retry } = useJobData();
+  const [query, setQuery] = useState("");
+
+  // Typing in the filter should not repeat the more expensive ranking step.
+  const ranked = useMemo(() => {
+    if (!jobs) return [];
+    return resume ? rankJobs(resume.text, jobs) : jobs;
+  }, [jobs, resume]);
+
+  const search = query.trim().toLowerCase();
+  const visible = ranked.filter(({ title, company }) =>
+    `${title} ${company}`.toLowerCase().includes(search)
+  );
+
+  return (
+    <ToolPage title={<>Job <em>Finder.</em></>}
+      description="Browse active jobs, or choose your resume to rank them by skill match.">
+      <section className="tool-panel">
+        <h2>Match jobs to your resume</h2>
+        <ResumeUpload />
+      </section>
+
+      <section className="job-list" aria-labelledby="list-title">
+        <h2 id="list-title">{resume ? "Best-matching jobs" : "Available jobs"}</h2>
+        <label className="field-label" htmlFor="job-filter">Filter by title or company</label>
+        <input id="job-filter" type="search" value={query} onChange={e => setQuery(e.target.value)} />
+        {offline && <OfflineNotice onRetry={retry} />}
+        {loading && <p className="status-message" role="status">Loading jobs…</p>}
+        {!loading && (
+          <>
+            <p className="status-message" role="status">
+              {jobs.length === 0 ? "No active jobs are available." :
+                visible.length === 0 ? "No jobs match your filter." :
+                `${visible.length} of ${jobs.length} jobs shown`}
+            </p>
+            {visible.map(job => <JobCard key={job.id} job={job} />)}
+          </>
+        )}
+      </section>
+    </ToolPage>
+  );
+}

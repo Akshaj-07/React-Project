@@ -1,7 +1,5 @@
 import { parseResume, extractSkills } from "../Utils/resumeParser.js";
 import { matchJobs } from "../Utils/jobMatcher.js";
-import { analyseResume } from "../Utils/resumeAnalyser.js";
-import fallbackJobs from "../../backend/jobs.json";
 
 const API = "/api/jobs";
 
@@ -16,19 +14,22 @@ async function handleResponse(response) {
   return data;
 }
 
-// Get all jobs (with fallback to local catalog if backend is not running)
-export async function getJobs() {
-  try {
-    const response = await fetch(API);
-    if (!response.ok) {
-      throw new Error(`API responded with status: ${response.status}`);
-    }
-    const data = await response.json();
-    return data.jobs || [];
-  } catch (err) {
-    console.warn("Backend server not reached, using local job catalog fallback:", err.message);
-    return fallbackJobs.filter(job => job.active !== false);
+// The client only sends requests for jobs. Resume text stays in the browser.
+export async function getJobs(signal) {
+  const response = await fetch(API, { signal });
+  const data = await handleResponse(response);
+  if (!Array.isArray(data.jobs)) throw new Error("Invalid job list.");
+  return data.jobs;
+}
+
+export async function getJob(id, signal) {
+  const response = await fetch(`${API}/${encodeURIComponent(id)}`, { signal });
+  if (response.status === 404 && response.headers.get("content-type")?.includes("application/json")) {
+    return null;
   }
+  const data = await handleResponse(response);
+  if (data.job?.id !== id) throw new Error("Invalid job details.");
+  return data.job;
 }
 
 // Add a job
@@ -62,20 +63,16 @@ export async function deleteJob(id) {
   return handleResponse(response);
 }
 
-// Rank backend jobs against uploaded resume text
-export async function findMatchingJobs(resumeText) {
-  const parsed = parseResume(resumeText);
-  const jobs = await getJobs();
-  return matchJobs(parsed, jobs);
-}
-
-// Scan resume for quality, typos, and section checks
-export async function scanResume(resumeText) {
-  return analyseResume(resumeText);
+// Include skills from the current catalog, even when a new role adds a new skill.
+export function rankJobs(resumeText, jobs) {
+  const skills = jobs.flatMap(({ requiredSkills = [], preferredSkills = [] }) => [
+    ...requiredSkills, ...preferredSkills
+  ]);
+  return matchJobs(parseResume(resumeText, ...skills), jobs);
 }
 
 // Compare resume directly against a specific job description
-export async function matchResumeToJob(resumeText, jobText) {
+export function matchResumeToJob(resumeText, jobText) {
   const resumeSkills = new Set(
     (extractSkills(resumeText) || []).map(s => s.toLowerCase().trim())
   );
@@ -91,9 +88,9 @@ export async function matchResumeToJob(resumeText, jobText) {
   const totalSkills = jobSkills.length;
   const score = totalSkills > 0
     ? Math.round((matched.length / totalSkills) * 100)
-    : (matched.length > 0 ? 100 : 0);
+    : 0;
 
-  let review = "";
+  let review;
   if (totalSkills === 0) {
     review = "No tracked skills were detected in the job description. Try adding explicit skill keywords.";
   } else if (score >= 90) {
@@ -110,7 +107,7 @@ export async function matchResumeToJob(resumeText, jobText) {
     score,
     matched,
     missing,
-    totalSkills: totalSkills || (matched.length + missing.length),
+    totalSkills,
     review
   };
 }
