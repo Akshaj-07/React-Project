@@ -259,6 +259,7 @@ app.use((error, req, res, next) => {
 
 // Handle other errors
 app.use((error, req, res, next) => {
+  if (res.headersSent) return next(error);
   console.error("API error:", error.message);
 
   res.status(500).json({

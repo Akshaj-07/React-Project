@@ -1,20 +1,5 @@
+import ChipList from "./ChipList.jsx";
 import { getMatchLabel } from "../Utils/resumeAnalyser.js";
-
-function SkillList({ skills = [], type, emptyText }) {
-  if (!skills || skills.length === 0) {
-    return <p className="empty-skills">{emptyText}</p>;
-  }
-
-  return (
-    <div className="skill-chips">
-      {skills.map((skill) => (
-        <span className={`skill-chip ${type}`} key={skill}>
-          {skill}
-        </span>
-      ))}
-    </div>
-  );
-}
 
 function Result({
   atsScore = 0,
@@ -53,8 +38,8 @@ function Result({
             <h3>Matched skills</h3>
           </div>
 
-          <SkillList
-            skills={matchedSkills}
+          <ChipList
+            items={matchedSkills}
             type="matched"
             emptyText="No tracked skills matched yet."
           />
@@ -66,8 +51,8 @@ function Result({
             <h3>Skills to strengthen</h3>
           </div>
 
-          <SkillList
-            skills={missingSkills}
+          <ChipList
+            items={missingSkills}
             type="missing"
             emptyText="No missing tracked skills were found."
           />
@@ -75,8 +60,7 @@ function Result({
       </div>
 
       <p className="score-disclaimer">
-        This percentage reflects supported skill-keyword overlap.
-        It is not a hiring prediction.
+        The score is the percentage of recognized job skills also found in your resume.
       </p>
     </section>
   );

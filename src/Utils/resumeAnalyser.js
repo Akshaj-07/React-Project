@@ -31,7 +31,7 @@ function findTypos(text) {
   const issues = [];
 
   words.forEach((word) => {
-    if (COMMON_TYPOS[word] && !seen.has(word)) {
+    if (Object.hasOwn(COMMON_TYPOS, word) && !seen.has(word)) {
       seen.add(word);
       issues.push({ found: word, suggestion: COMMON_TYPOS[word] });
     }
